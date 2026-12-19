@@ -208,9 +208,10 @@
     $('spinner').hidden = !spinning;
   }
 
-  function hideError() { $('errorBox').hidden = true; }
+  function hideError() { $('errorBox').hidden = true; $('checkBtn').hidden = false; }
 
-  function showError(title, main, code, causes, diag) {
+  function showError(title, main, code, causes, diag, showCheck) {
+    $('checkBtn').hidden = showCheck === false;
     $('errorTitle').textContent = title;
     $('errorMain').textContent = main || '';
     $('errorCode').textContent = code ? 'Cast error code: ' + code : '';
@@ -303,7 +304,7 @@
       updateControls();
     } else if (e.sessionState === S.SESSION_START_FAILED) {
       setStatus('Could not connect to the TV.', 'bad', false);
-      showError('Could not connect to the TV', 'The Cast connection failed or was cancelled. Check that the TV is on and on the same Wi-Fi, then try again.', '', [], '');
+      showError('Could not connect to the TV', 'The Cast connection failed or was cancelled. Check that the TV is on and on the same Wi-Fi, then try again.', '', [], '', false);
     }
   }
 
@@ -311,7 +312,7 @@
     hideError();
     syncFromInputs();
     if (!state.url || !/^https?:\/\//i.test(state.url)) {
-      showError('No stream URL', 'Paste a stream link that starts with http:// or https://.', '', [], '');
+      showError('No stream URL', 'Paste a stream link that starts with http:// or https://.', '', [], '', false);
       return;
     }
     if (state.sdk === 'loading') { state.pendingCast = true; setStatus('Starting Google Cast…', 'busy', true); return; }
@@ -323,7 +324,7 @@
     }, function (err) {
       if (err === 'cancel') { setStatus('Cast cancelled.', '', false); return; }
       setStatus('Could not connect to the TV.', 'bad', false);
-      showError('Could not connect to the TV', 'Google Cast returned: ' + err + '. Check that a Chromecast / TV is on and on the same Wi-Fi.', String(err), [], '');
+      showError('Could not connect to the TV', 'Google Cast returned: ' + err + '. Check that a Chromecast / TV is on and on the same Wi-Fi.', String(err), [], '', false);
     });
   }
   $('castBtn').addEventListener('click', startCast);
@@ -408,7 +409,7 @@
     ['muteBtn', 'volume'].forEach(function (id) { $(id).disabled = !connected; });
     $('stopBtn').disabled = !connected;
     if (!player) return;
-    $('playBtn').innerHTML = player.isPaused ? '&#9654;' : '&#10074;&#10074;';
+    $('playBtn').innerHTML = (!mediaLoaded() || player.isPaused) ? '&#9654;' : '&#10074;&#10074;';
     if (!state.seeking) {
       $('seek').max = String(Math.max(0, Math.floor(player.duration || 0)));
       $('seek').value = String(Math.floor(player.currentTime || 0));
