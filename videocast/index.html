@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Direct Cast</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { --bg:#0f172a; --panel:#1e293b; --line:#2b3a52; --text:#e2e8f0; --muted:#94a3b8; --accent:#3b82f6; --accent-h:#2563eb; --err:#f87171; --ok:#34d399; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  .wrap { max-width: 640px; margin: 0 auto; padding: 22px 16px 40px; }
+  header { display:flex; align-items:center; justify-content:space-between; margin-bottom:16px; }
+  h1 { font-size:18px; margin:0; font-weight:650; display:flex; align-items:center; gap:10px; }
+  .logo { width:26px; height:26px; border-radius:7px; background:#1e293b; border:1px solid #475569; position:relative; display:inline-block; }
+  .logo:after { content:""; position:absolute; left:7px; top:6px; border-style:solid; border-width:6px 0 6px 10px; border-color:transparent transparent transparent #e2e8f0; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:14px; }
+  label { display:block; color:var(--muted); font-size:12px; margin: 0 0 4px; }
+  input[type=url], input[type=text] { width:100%; background:#0f172a; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:8px 10px; font:inherit; }
+  input:focus { outline: 2px solid #3b82f655; border-color: var(--accent); }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .field { margin-bottom:12px; }
+  .pill { font-size:11px; font-weight:700; letter-spacing:.04em; padding:2px 7px; border-radius:4px; background:#334155; }
+  .title { font-weight:600; font-size:15px; word-break:break-word; }
+  .url { color:var(--muted); font-size:12px; word-break:break-all; margin-top:3px; }
+  button { font:inherit; cursor:pointer; border-radius:8px; border:1px solid var(--line); background:#273449; color:var(--text); padding:8px 14px; }
+  button:hover:not(:disabled) { border-color:#46608a; }
+  button:disabled { opacity:.45; cursor:default; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:650; padding:10px 20px; font-size:15px; }
+  button.primary:hover:not(:disabled) { background:var(--accent-h); }
+  button.danger { color:#fecaca; }
+  google-cast-launcher { width:34px; height:34px; --connected-color:#60a5fa; --disconnected-color:#e2e8f0; cursor:pointer; }
+  .castrow { display:flex; align-items:center; gap:12px; }
+  .status { display:flex; align-items:center; gap:8px; color:var(--muted); font-size:13px; margin-top:10px; min-height:20px; }
+  .dot { width:9px; height:9px; border-radius:50%; background:#64748b; flex:none; }
+  .dot.on { background:var(--ok); } .dot.busy { background:#fbbf24; } .dot.bad { background:var(--err); }
+  .spinner { width:14px; height:14px; border-radius:50%; border:2px solid #475569; border-top-color:#e2e8f0; animation: spin .8s linear infinite; flex:none; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .controls { display:flex; flex-direction:column; gap:12px; }
+  .seek { display:flex; align-items:center; gap:10px; }
+  .time { font-variant-numeric: tabular-nums; color:var(--muted); font-size:12px; min-width:44px; text-align:center; }
+  input[type=range] { flex:1; accent-color: var(--accent); }
+  .transport { display:flex; justify-content:center; gap:10px; align-items:center; }
+  .transport .play { width:56px; height:44px; font-size:18px; background:var(--accent); border-color:var(--accent); color:#fff; }
+  .vol { display:flex; align-items:center; gap:10px; }
+  .vol input { max-width: 220px; }
+  .spacer { flex:1; }
+  .notice { border-radius:10px; padding:12px 14px; margin-bottom:14px; border:1px solid; }
+  .notice.warn { background:#3a2e12; border-color:#8a6a1f; color:#fde68a; }
+  .notice.error { background:#3b1720; border-color:#8f2d3c; color:#fecaca; }
+  .notice h2 { font-size:14px; margin:0 0 6px; }
+  .notice p { margin: 4px 0; }
+  .notice ul { margin: 4px 0 4px 18px; padding:0; }
+  .notice code { background:#0004; padding:1px 5px; border-radius:4px; }
+  .small { font-size:12px; color:var(--muted); }
+  [hidden] { display:none !important; }
+  .toggle.on { background:#1d4ed8; border-color:#1d4ed8; color:#fff; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1><span class="logo" aria-hidden="true"></span>Direct Cast</h1>
+    <span class="small" id="deviceLabel"></span>
+  </header>
+
+  <div id="castUnavailable" class="notice warn" hidden>
+    <h2>Google Cast isn't available in this browser</h2>
+    <p>To cast from Brave:</p>
+    <ul>
+      <li>Open <code>brave://settings/extensions</code> and turn on <b>Media Router</b>.</li>
+      <li>Make sure this laptop and your Xiaomi TV Box are on the same Wi-Fi.</li>
+      <li>Reload this page after turning Media Router on.</li>
+    </ul>
+  </div>
+
+  <div id="errorBox" class="notice error" hidden>
+    <h2 id="errorTitle">The TV couldn't play this stream</h2>
+    <p id="errorMain"></p>
+    <p id="errorCode" class="small"></p>
+    <ul id="errorCauses"></ul>
+    <p id="errorDiag" class="small"></p>
+    <button id="checkBtn" type="button">Check stream from this laptop</button>
+  </div>
+
+  <section class="card">
+    <div class="field">
+      <label for="urlInput">Stream URL</label>
+      <input id="urlInput" type="url" placeholder="https://example.com/video/master.m3u8" spellcheck="false">
+    </div>
+    <div class="field">
+      <label for="subInput">Subtitle URL (.vtt, optional)</label>
+      <input id="subInput" type="url" placeholder="https://example.com/subtitles.vtt" spellcheck="false">
+    </div>
+    <div class="row" style="margin-bottom:12px">
+      <span class="pill" id="typePill">—</span>
+      <span class="title" id="titleText">No stream selected</span>
+    </div>
+    <div class="url" id="urlText"></div>
+    <div class="castrow" style="margin-top:14px">
+      <button id="castBtn" class="primary" type="button">Cast to TV</button>
+      <google-cast-launcher id="launcher"></google-cast-launcher>
+    </div>
+    <div class="status"><span id="statusDot" class="dot"></span><span id="spinner" class="spinner" hidden></span><span id="statusText">Starting Google Cast…</span></div>
+  </section>
+
+  <section class="card controls" id="controls">
+    <div class="seek">
+      <span class="time" id="curTime">0:00</span>
+      <input id="seek" type="range" min="0" max="0" step="1" value="0" aria-label="Seek">
+      <span class="time" id="durTime">0:00</span>
+    </div>
+    <div class="transport">
+      <button id="back10" type="button" disabled>-10s</button>
+      <button id="playBtn" class="play" type="button" disabled aria-label="Play or pause">&#9654;</button>
+      <button id="fwd10" type="button" disabled>+10s</button>
+    </div>
+    <div class="vol">
+      <button id="muteBtn" type="button" disabled>Mute</button>
+      <input id="volume" type="range" min="0" max="1" step="0.02" value="1" aria-label="Volume">
+      <span class="spacer"></span>
+      <button id="subsToggle" class="toggle" type="button" hidden>Subtitles: Off</button>
+    </div>
+    <div class="row">
+      <button id="stopBtn" class="danger" type="button" disabled>Stop &amp; Disconnect</button>
+    </div>
+  </section>
+  <p class="small">Stream links stay in the part of the address after “#”, so they are never sent to the web server.</p>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var state = {
+    sdk: 'loading',        // loading | ok | unavailable
+    url: '', type: '', sub: '', title: '',
+    pendingCast: false,    // user asked to cast before SDK ready
+    loadTimer: null,
+    loading: false,
+    seeking: false,
+    subsOn: true,
+    trackId: 1
+  };
+
+  // ---------- parameters ----------
+  function readParams() {
+    var raw = location.hash && location.hash.length > 1 ? location.hash.slice(1) : (location.search ? location.search.slice(1) : '');
+    var p = new URLSearchParams(raw);
+    return { url: p.get('url') || '', type: p.get('type') || '', sub: p.get('sub') || '', title: p.get('title') || '' };
+  }
+
+  function detectType(url, type) {
+    var t = (type || '').toLowerCase();
+    if (t === 'hls' || t === 'm3u8') return 'HLS';
+    if (t === 'dash' || t === 'mpd') return 'DASH';
+    if (t === 'mp4') return 'MP4';
+    if (t === 'webm') return 'WebM';
+    var path = '';
+    try { path = new URL(url).pathname.toLowerCase(); } catch (e) { path = (url || '').toLowerCase(); }
+    if (/\.m3u8$/.test(path)) return 'HLS';
+    if (/\.mpd$/.test(path)) return 'DASH';
+    if (/\.webm$/.test(path)) return 'WebM';
+    if (/\.mp4$/.test(path)) return 'MP4';
+    return 'MP4';
+  }
+
+  var MIME = { HLS: 'application/x-mpegurl', DASH: 'application/dash+xml', MP4: 'video/mp4', WebM: 'video/webm' };
+
+  function fileName(url) {
+    try { var u = new URL(url); var f = decodeURIComponent(u.pathname.split('/').pop() || ''); return f || u.hostname; } catch (e) { return url; }
+  }
+
+  function applyParams() {
+    var p = readParams();
+    state.url = p.url; state.sub = p.sub; state.title = p.title;
+    state.type = p.url ? detectType(p.url, p.type) : '';
+    $('urlInput').value = state.url;
+    $('subInput').value = state.sub;
+    renderStream();
+  }
+
+  function renderStream() {
+    var has = !!state.url;
+    $('typePill').textContent = has ? (state.type || 'MP4') : '—';
+    $('titleText').textContent = has ? (state.title || fileName(state.url)) : 'No stream selected';
+    $('urlText').textContent = state.url || 'Paste a stream URL above, then press Cast to TV.';
+    $('subsToggle').hidden = !state.sub;
+    updateSubsLabel();
+  }
+
+  function syncFromInputs() {
+    state.url = $('urlInput').value.trim();
+    state.sub = $('subInput').value.trim();
+    state.type = state.url ? detectType(state.url, '') : '';
+    renderStream();
+  }
+  $('urlInput').addEventListener('change', syncFromInputs);
+  $('subInput').addEventListener('change', syncFromInputs);
+  window.addEventListener('hashchange', applyParams);
+
+  // ---------- status / errors ----------
+  function setStatus(text, kind, spinning) {
+    $('statusText').textContent = text;
+    var d = $('statusDot');
+    d.className = 'dot' + (kind ? ' ' + kind : '');
+    $('spinner').hidden = !spinning;
+  }
+
+  function hideError() { $('errorBox').hidden = true; }
+
+  function showError(title, main, code, causes, diag) {
+    $('errorTitle').textContent = title;
+    $('errorMain').textContent = main || '';
+    $('errorCode').textContent = code ? 'Cast error code: ' + code : '';
+    var ul = $('errorCauses'); ul.innerHTML = '';
+    (causes || []).forEach(function (c) { var li = document.createElement('li'); li.textContent = c; ul.appendChild(li); });
+    $('errorDiag').textContent = diag || '';
+    $('errorBox').hidden = false;
+  }
+
+  var LOAD_CAUSES = [
+    'The website only serves the video to browsers that came from its own page (a Referer check) or that carry login cookies, which the TV does not have.',
+    'The stream link has an expiring token that has run out.',
+    'The video is DRM-protected (for example Netflix or other paid services), which this simple caster cannot play.',
+    'The format is not supported by the TV, or the TV could not reach the website.'
+  ];
+
+  function diagnose(url) {
+    if (!url) return;
+    $('errorDiag').textContent = 'Checking the stream from this laptop…';
+    var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var to = setTimeout(function () { if (ctrl) ctrl.abort(); }, 8000);
+    fetch(url, { method: 'HEAD', mode: 'cors', signal: ctrl ? ctrl.signal : undefined })
+      .then(function (r) {
+        clearTimeout(to);
+        $('errorDiag').textContent = 'Check from this laptop: the server answered HTTP ' + r.status + (r.headers.get('content-type') ? ' (' + r.headers.get('content-type') + ')' : '') + '. The link itself is reachable, so a Referer, token or format issue is more likely.';
+      })
+      .catch(function () {
+        clearTimeout(to);
+        $('errorDiag').textContent = 'Check from this laptop: the browser was not allowed to read this stream directly (blocked by CORS, offline, or the link expired). If the site blocks cross-site access, the TV may be blocked too.';
+      });
+  }
+  $('checkBtn').addEventListener('click', function () { diagnose(state.url); });
+
+  // ---------- Cast SDK ----------
+  var player = null, controller = null, ctx = null;
+
+  function sdkUnavailable() {
+    if (state.sdk === 'ok') return;
+    state.sdk = 'unavailable';
+    $('castUnavailable').hidden = false;
+    setStatus('Google Cast unavailable', 'bad', false);
+    state.pendingCast = false;
+  }
+
+  window.__onGCastApiAvailable = function (isAvailable) {
+    if (!isAvailable || !window.cast || !cast.framework) { sdkUnavailable(); return; }
+    try {
+      ctx = cast.framework.CastContext.getInstance();
+      ctx.setOptions({
+        receiverApplicationId: chrome.cast.media.DEFAULT_MEDIA_RECEIVER_APP_ID,
+        autoJoinPolicy: chrome.cast.AutoJoinPolicy.ORIGIN_SCOPED
+      });
+      state.sdk = 'ok';
+      $('castUnavailable').hidden = true;
+      player = new cast.framework.RemotePlayer();
+      controller = new cast.framework.RemotePlayerController(player);
+      wirePlayer();
+      ctx.addEventListener(cast.framework.CastContextEventType.CAST_STATE_CHANGED, onCastState);
+      ctx.addEventListener(cast.framework.CastContextEventType.SESSION_STATE_CHANGED, onSessionState);
+      onCastState();
+      if (state.pendingCast) { state.pendingCast = false; startCast(); }
+    } catch (e) {
+      console.warn('Cast init failed', e);
+      sdkUnavailable();
+    }
+  };
+
+  setTimeout(function () { if (state.sdk === 'loading') sdkUnavailable(); }, 4000);
+
+  function session() { return ctx ? ctx.getCurrentSession() : null; }
+
+  function onCastState() {
+    if (session()) return;
+    var cs = ctx.getCastState();
+    if (cs === cast.framework.CastState.NO_DEVICES_AVAILABLE) setStatus('No Chromecast found yet. Make sure the TV is on and on the same Wi-Fi.', '', false);
+    else if (cs === cast.framework.CastState.NOT_CONNECTED) setStatus('Ready. Press Cast to TV and pick your Xiaomi TV Box.', '', false);
+    else if (cs === cast.framework.CastState.CONNECTING) setStatus('Connecting…', 'busy', true);
+  }
+
+  function onSessionState(e) {
+    var S = cast.framework.SessionState;
+    if (e.sessionState === S.SESSION_STARTED || e.sessionState === S.SESSION_RESUMED) {
+      var dev = session() && session().getCastDevice();
+      $('deviceLabel').textContent = dev ? 'Connected to ' + dev.friendlyName : 'Connected';
+      loadStream();
+    } else if (e.sessionState === S.SESSION_ENDED) {
+      clearWatchdog();
+      $('deviceLabel').textContent = '';
+      setStatus('Disconnected from the TV.', '', false);
+      updateControls();
+    } else if (e.sessionState === S.SESSION_START_FAILED) {
+      setStatus('Could not connect to the TV.', 'bad', false);
+      showError('Could not connect to the TV', 'The Cast connection failed or was cancelled. Check that the TV is on and on the same Wi-Fi, then try again.', '', [], '');
+    }
+  }
+
+  function startCast() {
+    hideError();
+    syncFromInputs();
+    if (!state.url || !/^https?:\/\//i.test(state.url)) {
+      showError('No stream URL', 'Paste a stream link that starts with http:// or https://.', '', [], '');
+      return;
+    }
+    if (state.sdk === 'loading') { state.pendingCast = true; setStatus('Starting Google Cast…', 'busy', true); return; }
+    if (state.sdk !== 'ok') { sdkUnavailable(); return; }
+    if (session()) { loadStream(); return; }
+    setStatus('Choose your TV in the Cast dialog…', 'busy', true);
+    ctx.requestSession().then(function () {
+      // SESSION_STARTED loads the stream.
+    }, function (err) {
+      if (err === 'cancel') { setStatus('Cast cancelled.', '', false); return; }
+      setStatus('Could not connect to the TV.', 'bad', false);
+      showError('Could not connect to the TV', 'Google Cast returned: ' + err + '. Check that a Chromecast / TV is on and on the same Wi-Fi.', String(err), [], '');
+    });
+  }
+  $('castBtn').addEventListener('click', startCast);
+
+  function clearWatchdog() { if (state.loadTimer) { clearTimeout(state.loadTimer); state.loadTimer = null; } state.loading = false; }
+
+  function loadStream() {
+    var s = session();
+    if (!s || !state.url) return;
+    hideError();
+    clearWatchdog();
+    state.loading = true;
+    setStatus('Sending the stream to the TV…', 'busy', true);
+
+    var type = detectType(state.url, state.type);
+    var info = new chrome.cast.media.MediaInfo(state.url, MIME[type] || 'video/mp4');
+    info.streamType = (type === 'HLS' || type === 'DASH') ? chrome.cast.media.StreamType.LIVE : chrome.cast.media.StreamType.BUFFERED;
+    // Treat unknown duration later; BUFFERED works for VOD HLS. Live streams still play.
+    if (type === 'HLS' || type === 'DASH') info.streamType = chrome.cast.media.StreamType.BUFFERED;
+    info.hlsSegmentFormat = type === 'HLS' ? chrome.cast.media.HlsSegmentFormat.TS : undefined;
+    var meta = new chrome.cast.media.GenericMediaMetadata();
+    meta.title = state.title || fileName(state.url);
+    info.metadata = meta;
+    if (state.sub) {
+      var tr = new chrome.cast.media.Track(state.trackId, chrome.cast.media.TrackType.TEXT);
+      tr.trackContentId = state.sub;
+      tr.trackContentType = 'text/vtt';
+      tr.subtype = chrome.cast.media.TextTrackType.SUBTITLES;
+      tr.name = 'Subtitles';
+      tr.language = 'en';
+      info.tracks = [tr];
+    }
+    var req = new chrome.cast.media.LoadRequest(info);
+    req.autoplay = true;
+    if (state.sub && state.subsOn) req.activeTrackIds = [state.trackId];
+
+    var done = false;
+    state.loadTimer = setTimeout(function () {
+      if (done) return;
+      done = true;
+      state.loading = false;
+      setStatus('The TV did not start playing.', 'bad', false);
+      showError('The TV didn\'t start playing this stream', 'The TV did not confirm playback within 15 seconds.', 'TIMEOUT', LOAD_CAUSES, '');
+      diagnose(state.url);
+    }, 15000);
+
+    s.loadMedia(req).then(function () {
+      if (done) return;
+      done = true;
+      clearWatchdog();
+      setStatus('Playing on the TV.', 'on', false);
+      updateControls();
+    }, function (err) {
+      if (done) return;
+      done = true;
+      clearWatchdog();
+      var code = (err && (err.code || err.type || err.description)) || err || 'unknown';
+      if (typeof code === 'object') { try { code = JSON.stringify(code); } catch (e) { code = 'unknown'; } }
+      setStatus('The TV could not play this stream.', 'bad', false);
+      showError('The TV couldn\'t play this stream', 'The TV rejected the stream. This usually means the website doesn\'t allow the TV to download it directly.', String(code), LOAD_CAUSES, '');
+      diagnose(state.url);
+    });
+  }
+
+  // ---------- controls ----------
+  function fmt(t) {
+    t = Math.max(0, Math.floor(t || 0));
+    var h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60;
+    var mm = (h ? String(m).padStart(2, '0') : String(m));
+    return (h ? h + ':' : '') + mm + ':' + String(s).padStart(2, '0');
+  }
+
+  function mediaLoaded() {
+    var s = session();
+    return !!(s && s.getMediaSession());
+  }
+
+  function updateControls() {
+    var connected = !!session();
+    var loaded = mediaLoaded();
+    ['playBtn', 'back10', 'fwd10', 'seek'].forEach(function (id) { $(id).disabled = !loaded; });
+    ['muteBtn', 'volume'].forEach(function (id) { $(id).disabled = !connected; });
+    $('stopBtn').disabled = !connected;
+    if (!player) return;
+    $('playBtn').innerHTML = player.isPaused ? '&#9654;' : '&#10074;&#10074;';
+    if (!state.seeking) {
+      $('seek').max = String(Math.max(0, Math.floor(player.duration || 0)));
+      $('seek').value = String(Math.floor(player.currentTime || 0));
+    }
+    $('curTime').textContent = fmt(state.seeking ? Number($('seek').value) : player.currentTime);
+    $('durTime').textContent = player.isLive ? 'Live' : fmt(player.duration);
+    $('volume').value = String(player.volumeLevel);
+    $('muteBtn').textContent = player.isMuted ? 'Unmute' : 'Mute';
+    if (loaded && player.playerState === chrome.cast.media.PlayerState.PLAYING && !state.loading) setStatus('Playing on the TV.', 'on', false);
+    else if (loaded && player.playerState === chrome.cast.media.PlayerState.PAUSED && !state.loading) setStatus('Paused on the TV.', 'on', false);
+    else if (loaded && player.playerState === chrome.cast.media.PlayerState.BUFFERING && !state.loading) setStatus('Buffering on the TV…', 'busy', true);
+  }
+
+  function wirePlayer() {
+    var E = cast.framework.RemotePlayerEventType;
+    ['ANY_CHANGE', 'IS_CONNECTED_CHANGED', 'IS_MEDIA_LOADED_CHANGED', 'PLAYER_STATE_CHANGED', 'CURRENT_TIME_CHANGED', 'DURATION_CHANGED', 'VOLUME_LEVEL_CHANGED', 'IS_MUTED_CHANGED', 'IS_PAUSED_CHANGED'].forEach(function (k) {
+      if (E[k]) controller.addEventListener(E[k], updateControls);
+    });
+    updateControls();
+  }
+
+  $('playBtn').addEventListener('click', function () { if (controller && player.canPause) controller.playOrPause(); });
+  function jump(delta) {
+    if (!player || !mediaLoaded()) return;
+    var t = Math.max(0, Math.min(player.duration || Infinity, (player.currentTime || 0) + delta));
+    player.currentTime = t;
+    controller.seek();
+  }
+  $('back10').addEventListener('click', function () { jump(-10); });
+  $('fwd10').addEventListener('click', function () { jump(10); });
+  $('seek').addEventListener('input', function () { state.seeking = true; $('curTime').textContent = fmt(Number($('seek').value)); });
+  $('seek').addEventListener('change', function () {
+    if (player && mediaLoaded()) { player.currentTime = Number($('seek').value); controller.seek(); }
+    state.seeking = false;
+  });
+  $('volume').addEventListener('input', function () {
+    if (player && session()) { player.volumeLevel = Number($('volume').value); controller.setVolumeLevel(); }
+  });
+  $('muteBtn').addEventListener('click', function () { if (controller && session()) controller.muteOrUnmute(); });
+  $('stopBtn').addEventListener('click', function () {
+    if (ctx && session()) { clearWatchdog(); ctx.endCurrentSession(true); }
+  });
+
+  function updateSubsLabel() {
+    var b = $('subsToggle');
+    b.textContent = 'Subtitles: ' + (state.subsOn ? 'On' : 'Off');
+    b.classList.toggle('on', state.subsOn);
+  }
+  $('subsToggle').addEventListener('click', function () {
+    state.subsOn = !state.subsOn;
+    updateSubsLabel();
+    var s = session();
+    var m = s && s.getMediaSession();
+    if (m) {
+      var req = new chrome.cast.media.EditTracksInfoRequest(state.subsOn ? [state.trackId] : []);
+      m.editTracksInfo(req, function () {}, function () {});
+    }
+  });
+
+  applyParams();
+})();
+</script>
+<script src="https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1"></script>
+</body>
+</html>
